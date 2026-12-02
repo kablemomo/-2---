@@ -2,6 +2,7 @@ import 'dotenv/config';
 import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
@@ -77,6 +78,10 @@ async function createServer() {
   const port = Number(process.env.PORT || 3000);
 
   app.use(express.json({ limit: '1mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ status: 'ok' });
+  });
 
   app.post('/api/stories/generate', async (req, res) => {
     try {
@@ -331,16 +336,22 @@ async function createServer() {
 
   const narrationCache = new Map<string, string>();
   const ALLOWED_VOICES = ['Kore', 'Charon'] as const;
-  const TTS_DISK_CACHE_DIR = path.resolve(__dirname, '.cache', 'tts-audio');
+  let ttsDiskCacheDir = path.resolve(__dirname, '.cache', 'tts-audio');
   try {
-    fs.mkdirSync(TTS_DISK_CACHE_DIR, { recursive: true });
+    fs.mkdirSync(ttsDiskCacheDir, { recursive: true });
+    fs.accessSync(ttsDiskCacheDir, fs.constants.W_OK);
   } catch {
-    // Non-fatal if cache directory cannot be created
+    ttsDiskCacheDir = path.join(os.tmpdir(), 'dara-storylight-tts-audio');
+    try {
+      fs.mkdirSync(ttsDiskCacheDir, { recursive: true });
+    } catch {
+      // Non-fatal if cache directory cannot be created
+    }
   }
 
   function getTtsDiskPath(cacheKey: string): string {
     const hash = crypto.createHash('sha256').update(cacheKey).digest('hex');
-    return path.join(TTS_DISK_CACHE_DIR, `${hash}.b64`);
+    return path.join(ttsDiskCacheDir, `${hash}.b64`);
   }
 
   app.post('/api/stories/narrate', async (req, res) => {
@@ -482,7 +493,18 @@ async function createServer() {
     }
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  const distPath = path.resolve(__dirname, 'dist');
+  const distIndexHtml = path.join(distPath, 'index.html');
+  const isRunningViaTsx = process.execArgv.some((arg) => arg.includes('tsx'));
+  const isCloudRun = Boolean(
+    process.env.K_SERVICE || process.env.K_REVISION || process.env.K_CONFIGURATION
+  );
+  const useProductionStatic =
+    process.env.NODE_ENV === 'production' ||
+    isCloudRun ||
+    (!isRunningViaTsx && fs.existsSync(distIndexHtml));
+
+  if (!useProductionStatic) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -490,12 +512,10 @@ async function createServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
-      const indexHtml = path.join(distPath, 'index.html');
-      if (fs.existsSync(indexHtml)) {
-        res.sendFile(indexHtml);
+      if (fs.existsSync(distIndexHtml)) {
+        res.sendFile(distIndexHtml);
       } else {
         res.status(404).send('Build not found');
       }
@@ -507,4 +527,7 @@ async function createServer() {
   });
 }
 
-createServer();
+createServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

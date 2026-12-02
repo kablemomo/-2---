@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Sparkles, Trash2 } from 'lucide-react';
+import { BookOpen, Puzzle, Sparkles, Trash2 } from 'lucide-react';
 import { CURATED_STORIES } from './data/curatedStories';
 import type { BedtimeStory, ReadingLanguageMode } from './types/story';
 import { NightSkyBackdrop, StoryIllustration } from './components/StoryIllustration';
 import { StoryReader } from './components/StoryReader';
+import { extractStoryVocabulary } from './components/VocabularyGame';
 import { CreateStoryModal } from './components/CreateStoryModal';
 import { MusicBoxBar } from './components/MusicBoxBar';
 
@@ -38,10 +39,16 @@ export default function App() {
   const [customStories, setCustomStories] = useState<BedtimeStory[]>(() => loadSavedStories());
   const [languageMode, setLanguageMode] = useState<ReadingLanguageMode>(() => loadSavedLanguageMode());
   const [activeStory, setActiveStory] = useState<BedtimeStory | null>(null);
+  const [initialReaderView, setInitialReaderView] = useState<'read' | 'game'>('read');
   const [filter, setFilter] = useState<LibraryFilter>('all');
   const [durationFilter, setDurationFilter] = useState<DurationFilter>('all');
   const [isCreatorOpen, setIsCreatorOpen] = useState(false);
   const [musicExpanded, setMusicExpanded] = useState(false);
+
+  const openStory = (story: BedtimeStory, view: 'read' | 'game' = 'read') => {
+    setInitialReaderView(view);
+    setActiveStory(story);
+  };
 
   useEffect(() => {
     try {
@@ -80,7 +87,7 @@ export default function App() {
     setIsCreatorOpen(false);
     setFilter('all');
     setDurationFilter('all');
-    setActiveStory(story);
+    openStory(story, 'read');
   };
 
   const handleDeleteCustomStory = (storyId: string) => {
@@ -100,7 +107,7 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen bg-[#0E111B] text-[#F4EFE6]">
-      <NightSkyBackdrop />
+      <NightSkyBackdrop illustrated={!activeStory} />
 
       {/* Three-Zone Top Bar */}
       <header className="relative z-20 border-b border-[#F4EFE6]/10 bg-[#0E111B]/85 backdrop-blur-md">
@@ -155,6 +162,7 @@ export default function App() {
           <StoryReader
             story={activeStory}
             languageMode={languageMode}
+            initialView={initialReaderView}
             onChangeLanguageMode={setLanguageMode}
             onClose={() => setActiveStory(null)}
           />
@@ -162,22 +170,15 @@ export default function App() {
           <div className="mx-auto max-w-6xl px-4 pb-28 pt-8 sm:px-6 sm:pt-12">
             {/* Hero Spotlight Split */}
             <section className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12 lg:gap-12">
-              <div className="flex flex-col justify-center lg:col-span-6">
-                <p className="text-xs sm:text-sm text-[#E8B86D]">
-                  นิทานก่อนนอน 2 ภาษา · ความยาว 2–6 นาที
-                </p>
-                <h1 className="mt-3 font-display text-3xl sm:text-4xl lg:text-[42px] font-medium leading-[1.22] text-[#F4EFE6] [text-wrap:balance]">
+              <div className="flex flex-col items-center justify-center text-center lg:col-span-6">
+                <h1 className="max-w-xl font-display text-3xl sm:text-4xl lg:text-[42px] font-medium leading-[1.22] text-[#F4EFE6] [text-wrap:balance]">
                   เรื่องเล่าอบอุ่นใต้แสงดาว เพื่อค่ำคืนอันแสนสงบ
                 </h1>
-                <p className="mt-4 max-w-xl text-sm sm:text-base leading-relaxed text-[#B6B0A4]">
-                  นิทานภาพ 2 ภาษาที่มีฉากเปลี่ยนตามเนื้อหาทุกหน้าพร้อมเสียงพากย์นุ่มนวล เลือกได้ทั้งเรื่องสั้น 2–3 นาที
-                  และเรื่องยาว 5–6 นาที พร้อมเสียงกล่องดนตรีกล่อมนอนคลอเบาๆ
-                </p>
 
-                <div className="mt-7 flex flex-wrap items-center gap-4">
+                <div className="mt-7 flex flex-wrap items-center justify-center gap-4">
                   <button
                     type="button"
-                    onClick={() => setActiveStory(featuredStory)}
+                    onClick={() => openStory(featuredStory, 'read')}
                     className="flex min-h-[46px] items-center gap-2 rounded-xl bg-[#E8B86D] px-6 py-3 text-sm font-semibold text-[#0E111B] transition-colors hover:bg-[#eec583] whitespace-nowrap shrink-0"
                   >
                     <BookOpen className="h-4 w-4" />
@@ -197,8 +198,8 @@ export default function App() {
               <div className="lg:col-span-6">
                 <button
                   type="button"
-                  onClick={() => setActiveStory(featuredStory)}
-                  className="group relative block h-full w-full overflow-hidden rounded-2xl border border-[#F4EFE6]/12 bg-[#171B2A] text-left aspect-[4/3] lg:aspect-auto lg:min-h-[340px]"
+                  onClick={() => openStory(featuredStory, 'read')}
+                  className="group relative block h-full w-full overflow-hidden rounded-2xl border border-[#F4EFE6]/12 bg-[#171B2A] text-center aspect-[4/3] lg:aspect-auto lg:min-h-[340px]"
                 >
                   <StoryIllustration
                     imageSrc={featuredStory.coverImage}
@@ -208,7 +209,7 @@ export default function App() {
                     animateScene={true}
                     className="h-full w-full group-hover:scale-[1.02] transition-transform duration-500"
                   />
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0E111B]/90 via-[#0E111B]/55 to-transparent p-6">
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0E111B]/90 via-[#0E111B]/55 to-transparent p-6 text-center">
                     <p className="text-xs text-[#E8B86D]">
                       เรื่องแนะนำคืนนี้ · {featuredStory.readingMinutes} นาที · {featuredStory.pages.length} หน้า
                     </p>
@@ -355,6 +356,7 @@ export default function App() {
                     const primaryTitle = languageMode === 'en' ? story.titleEn : story.titleTh;
                     const secondaryTitle = languageMode === 'en' ? story.titleTh : story.titleEn;
                     const primarySubtitle = languageMode === 'en' ? story.subtitleEn : story.subtitleTh;
+                    const vocabCount = extractStoryVocabulary(story).length;
 
                     return (
                       <article
@@ -363,7 +365,7 @@ export default function App() {
                       >
                         <button
                           type="button"
-                          onClick={() => setActiveStory(story)}
+                          onClick={() => openStory(story, 'read')}
                           className="flex flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8B86D]"
                         >
                           <div className="aspect-[4/3] w-full overflow-hidden">
@@ -396,6 +398,28 @@ export default function App() {
                             </div>
                           </div>
                         </button>
+
+                        <div className="flex items-center justify-between gap-2 border-t border-[#F4EFE6]/10 px-5 py-2.5">
+                          <button
+                            type="button"
+                            onClick={() => openStory(story, 'read')}
+                            className="flex min-h-[38px] items-center gap-1.5 text-xs font-medium text-[#CFC8BC] transition-colors hover:text-[#F4EFE6] whitespace-nowrap shrink-0"
+                          >
+                            <BookOpen className="h-3.5 w-3.5 text-[#E8B86D]" />
+                            <span>อ่านนิทาน</span>
+                          </button>
+
+                          {vocabCount >= 2 && (
+                            <button
+                              type="button"
+                              onClick={() => openStory(story, 'game')}
+                              className="flex min-h-[38px] items-center gap-1.5 text-xs font-medium text-[#E8B86D] transition-colors hover:text-[#F7E3BA] whitespace-nowrap shrink-0"
+                            >
+                              <Puzzle className="h-3.5 w-3.5" />
+                              <span>เกมคำศัพท์ · {vocabCount} คำ</span>
+                            </button>
+                          )}
+                        </div>
 
                         {story.isCustom && (
                           <button

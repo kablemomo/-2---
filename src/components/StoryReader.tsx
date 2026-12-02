@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Loader2,
   Moon,
+  Puzzle,
   Repeat,
   RotateCcw,
   Square,
@@ -21,10 +22,12 @@ import {
   stopDeviceSpeech,
 } from '../audio/ttsCache';
 import { StoryIllustration } from './StoryIllustration';
+import { VocabularyGame, extractStoryVocabulary } from './VocabularyGame';
 
 interface StoryReaderProps {
   story: BedtimeStory;
   languageMode: ReadingLanguageMode;
+  initialView?: 'read' | 'game';
   onChangeLanguageMode: (mode: ReadingLanguageMode) => void;
   onClose: () => void;
 }
@@ -126,10 +129,12 @@ function renderTextWithVocabulary(
 export function StoryReader({
   story,
   languageMode,
+  initialView = 'read',
   onChangeLanguageMode,
   onClose,
 }: StoryReaderProps) {
   // -1 represents the Story Cover Spread before Page 1
+  const [readerView, setReaderView] = useState<'read' | 'game'>(initialView);
   const [pageIndex, setPageIndex] = useState(-1);
   const [fontSize, setFontSize] = useState<FontSizeLevel>('md');
   const [voice, setVoice] = useState<NarratorVoice>('Kore');
@@ -168,10 +173,11 @@ export function StoryReader({
 
   useEffect(() => {
     stopNarration();
+    setReaderView(initialView);
     setPageIndex(-1);
     skipTitleLeadInRef.current = false;
     setNarrationError(null);
-  }, [story.id, stopNarration]);
+  }, [story.id, initialView, stopNarration]);
 
   useEffect(() => {
     return () => {
@@ -264,14 +270,15 @@ export function StoryReader({
   }, []);
 
   const handleWordPronounce = useCallback(
-    async (word: VocabularyItem) => {
+    async (word: VocabularyItem, forcedLang?: 'th' | 'en' | 'bilingual') => {
       stopNarration();
       const token = playbackTokenRef.current;
       setNarrationError(null);
       setActiveWordId(word.id);
 
       const lang: 'th' | 'en' | 'bilingual' =
-        languageMode === 'th' ? 'th' : languageMode === 'en' ? 'en' : 'bilingual';
+        forcedLang ??
+        (languageMode === 'th' ? 'th' : languageMode === 'en' ? 'en' : 'bilingual');
       const spokenText =
         lang === 'th'
           ? word.wordTh
@@ -525,18 +532,21 @@ export function StoryReader({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        stopNarration();
+        onClose();
+        return;
+      }
+      if (readerView !== 'read') return;
       if (e.key === 'ArrowRight') {
         handleManualPageChange(Math.min(pages.length - 1, pageIndex + 1));
       } else if (e.key === 'ArrowLeft') {
         handleManualPageChange(Math.max(-1, pageIndex - 1));
-      } else if (e.key === 'Escape') {
-        stopNarration();
-        onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleManualPageChange, onClose, pageIndex, pages.length, stopNarration]);
+  }, [handleManualPageChange, onClose, pageIndex, pages.length, readerView, stopNarration]);
 
   const cycleFontSize = () => {
     setFontSize((prev) => (prev === 'sm' ? 'md' : prev === 'md' ? 'lg' : 'sm'));
@@ -546,6 +556,7 @@ export function StoryReader({
   const sizeSpec = FONT_SIZE_CLASSES[fontSize];
   const isNarrating = narrationStatus !== 'idle';
   const pageVocab = currentPage?.vocabulary ?? [];
+  const storyVocabCount = extractStoryVocabulary(story).length;
   const sceneCaption = currentPage
     ? languageMode === 'en'
       ? currentPage.sceneLabelEn
@@ -579,7 +590,48 @@ export function StoryReader({
           )}
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div
+            role="group"
+            aria-label="สลับโหมดอ่านและเกมคำศัพท์"
+            className="flex items-center gap-1 rounded-xl border border-[#F4EFE6]/10 bg-[#171B2A] p-1"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                stopNarration();
+                setReaderView('read');
+              }}
+              className={`flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                readerView === 'read'
+                  ? 'bg-[#262C42] text-[#F4EFE6]'
+                  : 'text-[#B6B0A4] hover:text-[#F4EFE6]'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5 text-[#E8B86D]" />
+              <span>อ่านนิทาน</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                stopNarration();
+                setReaderView('game');
+              }}
+              className={`flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                readerView === 'game'
+                  ? 'bg-[#E8B86D] text-[#0E111B]'
+                  : 'text-[#B6B0A4] hover:text-[#F4EFE6]'
+              }`}
+            >
+              <Puzzle
+                className={`h-3.5 w-3.5 ${
+                  readerView === 'game' ? 'text-[#0E111B]' : 'text-[#E8B86D]'
+                }`}
+              />
+              <span>เกมคำศัพท์ ({storyVocabCount})</span>
+            </button>
+          </div>
+
           <div
             role="group"
             aria-label="เลือกภาษาขณะอ่าน"
@@ -607,14 +659,16 @@ export function StoryReader({
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={cycleFontSize}
-            aria-label="ปรับขนาดตัวอักษร"
-            className="min-h-[44px] rounded-xl border border-[#F4EFE6]/12 bg-[#171B2A] px-3.5 py-2 text-xs text-[#F4EFE6] transition-colors hover:border-[#F4EFE6]/25 whitespace-nowrap shrink-0"
-          >
-            {fontLabel}
-          </button>
+          {readerView === 'read' && (
+            <button
+              type="button"
+              onClick={cycleFontSize}
+              aria-label="ปรับขนาดตัวอักษร"
+              className="min-h-[44px] rounded-xl border border-[#F4EFE6]/12 bg-[#171B2A] px-3.5 py-2 text-xs text-[#F4EFE6] transition-colors hover:border-[#F4EFE6]/25 whitespace-nowrap shrink-0"
+            >
+              {fontLabel}
+            </button>
+          )}
         </div>
       </div>
 
@@ -628,8 +682,21 @@ export function StoryReader({
         )}
       </div>
 
-      {/* Split-Book Reading Spread */}
-      <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12 lg:gap-8">
+      {readerView === 'game' ? (
+        <VocabularyGame
+          story={story}
+          languageMode={languageMode}
+          activeWordId={activeWordId}
+          narrationNotice={narrationNotice}
+          onSpeakWord={handleWordPronounce}
+          onStopSpeech={stopNarration}
+          onBackToStory={() => {
+            stopNarration();
+            setReaderView('read');
+          }}
+        />
+      ) : (
+        <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12 lg:gap-8">
         <div className="lg:col-span-6">
           <div className="h-full overflow-hidden rounded-2xl border border-[#F4EFE6]/10 bg-[#171B2A] aspect-[4/3] lg:aspect-auto lg:min-h-[520px]">
             <AnimatePresence mode="wait">
@@ -746,6 +813,20 @@ export function StoryReader({
                         <BookOpen className="h-4 w-4 text-[#E8B86D]" />
                         <span>เปิดอ่านหน้า 1</span>
                       </button>
+
+                      {storyVocabCount >= 2 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopNarration();
+                            setReaderView('game');
+                          }}
+                          className="flex min-h-[46px] items-center gap-2 rounded-xl border border-[#F4EFE6]/15 bg-[#0E111B]/75 px-4 py-2.5 text-sm font-medium text-[#F7E3BA] transition-colors hover:border-[#E8B86D]/60 whitespace-nowrap shrink-0"
+                        >
+                          <Puzzle className="h-4 w-4 text-[#E8B86D]" />
+                          <span>เล่นเกมคำศัพท์</span>
+                        </button>
+                      )}
                     </div>
                   </motion.div>
                 ) : (
@@ -1081,16 +1162,31 @@ export function StoryReader({
                 </div>
 
                 {isLastPage ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      stopNarration();
-                      onClose();
-                    }}
-                    className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#E8B86D] px-5 py-2 text-sm font-semibold text-[#0E111B] transition-colors hover:bg-[#eec583] whitespace-nowrap shrink-0"
-                  >
-                    <span>จบเรื่อง · เลือกนิทานต่อ</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {storyVocabCount >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          stopNarration();
+                          setReaderView('game');
+                        }}
+                        className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E8B86D]/55 bg-[#E8B86D]/15 px-4 py-2 text-sm font-medium text-[#F7E3BA] transition-colors hover:bg-[#E8B86D]/25 whitespace-nowrap shrink-0"
+                      >
+                        <Puzzle className="h-4 w-4 text-[#E8B86D]" />
+                        <span>เล่นเกมคำศัพท์</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopNarration();
+                        onClose();
+                      }}
+                      className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#E8B86D] px-5 py-2 text-sm font-semibold text-[#0E111B] transition-colors hover:bg-[#eec583] whitespace-nowrap shrink-0"
+                    >
+                      <span>จบเรื่อง · เลือกนิทานต่อ</span>
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -1106,6 +1202,7 @@ export function StoryReader({
           </div>
         </div>
       </div>
+      )}
     </section>
   );
 }

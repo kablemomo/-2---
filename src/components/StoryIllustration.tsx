@@ -606,7 +606,9 @@ export function StoryIllustration({
   );
 }
 
-export function NightSkyBackdrop() {
+export function NightSkyBackdrop({ illustrated = true }: { illustrated?: boolean }) {
+  const [backdropFailed, setBackdropFailed] = useState(false);
+
   const stars = [
     { top: '8%', left: '12%', size: 2, delay: '0s' },
     { top: '14%', left: '34%', size: 1.5, delay: '1.4s' },
@@ -619,7 +621,28 @@ export function NightSkyBackdrop() {
   ];
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+      {illustrated && !backdropFailed ? (
+        <>
+          <img
+            src="/src/assets/images/home_bedtime_backdrop_1796206067064.jpg"
+            alt=""
+            referrerPolicy="no-referrer"
+            onError={() => setBackdropFailed(true)}
+            className="h-full w-full object-cover object-center opacity-55 transition-opacity duration-700"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#0E111B]/55 via-[#0E111B]/45 to-[#0E111B]/88" />
+        </>
+      ) : (
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 20% 15%, rgba(36, 48, 86, 0.45), transparent 52%), radial-gradient(circle at 80% 75%, rgba(28, 39, 72, 0.35), transparent 50%)',
+          }}
+        />
+      )}
+
       {stars.map((star, index) => (
         <span
           key={index}
